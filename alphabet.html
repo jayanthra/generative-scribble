@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alphabet Squiggles - Generative Typography</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            background: #FAF8F5;
+            font-family: monospace;
+        }
+        #container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+        }
+        #controls {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 600px;
+        }
+        #controls h2 {
+            margin-top: 0;
+            color: #333;
+        }
+        #controls label {
+            display: block;
+            margin: 10px 0 5px 0;
+            font-weight: bold;
+            color: #555;
+        }
+        #controls input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        #controls input[type="text"]:focus {
+            outline: none;
+            border-color: #9A348E;
+        }
+        #controls input[type="range"] {
+            width: 100%;
+        }
+        #controls select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 10px;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            font-family: monospace;
+            background: white;
+        }
+        #controls button {
+            width: 100%;
+            margin-top: 10px;
+            padding: 10px;
+            background: #9A348E;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        #controls button:hover {
+            background: #7A2870;
+        }
+        .info {
+            background: #f0f0f0;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-size: 12px;
+            color: #666;
+        }
+        #canvasContainer {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="controls">
+            <h2>🎨 Alphabet Squiggles</h2>
+            
+            <label>Type Your Message:</label>
+            <input type="text" id="messageInput" placeholder="Type anything..." maxlength="100">
+            
+            <label>Alphabet Seed:</label>
+            <input type="text" id="alphabetSeed" value="42">
+            
+            <label>Box Size: <span id="boxSizeValue">60</span></label>
+            <input type="range" id="boxSize" min="40" max="120" value="60">
+            
+            <label>Gap: <span id="gapValue">10</span></label>
+            <input type="range" id="gap" min="5" max="30" value="10">
+            
+            <label>Squiggle Complexity: <span id="pointsValue">7</span></label>
+            <input type="range" id="points" min="4" max="12" value="7">
+            
+            <label>Smoothness: <span id="iterValue">3</span></label>
+            <input type="range" id="iterations" min="1" max="5" value="3">
+            
+            <button onclick="regenerateAlphabet()">Regenerate Alphabet</button>
+            
+            <div class="info">
+                💡 Each letter has a unique squiggle based on the seed. Try different seeds to create different alphabets!
+            </div>
+        </div>
+        
+        <div id="canvasContainer"></div>
+    </div>
+
+    <script>
+        // Configuration variables
+        let BOX_SIZE = 60;
+        let GAP = 10;
+        let NUM_POINTS = 7;
+        let CHAIKIN_ITERATIONS = 3;
+        let ALPHABET_SEED = 42;
+        
+        // Color palette
+        let COLOR_PALETTE = [
+            '#F9DBBD',
+            '#FCA17D',
+            '#DA627D',
+            '#9A348E',
+            '#0D0628'
+        ];
+        
+        // Alphabet mapping - stores the squiggle for each letter
+        let alphabetSquiggles = {};
+        let currentMessage = '';
+        
+        let canvasWidth = 1100;
+        let canvasHeight = 600;
+
+        // Seeded random number generator (Mulberry32)
+        function seededRandom(seed) {
+            return function() {
+                let t = seed += 0x6D2B79F5;
+                t = Math.imul(t ^ t >>> 15, t | 1);
+                t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            }
+        }
+
+        function setup() {
+            let canvas = createCanvas(canvasWidth, canvasHeight);
+            canvas.parent('canvasContainer');
+            background(250, 248, 245);
+            generateAlphabet();
+            drawMessage();
+        }
+
+        function draw() {
+            // Static drawing, no animation needed for now
+        }
+
+        function generateAlphabet() {
+            alphabetSquiggles = {};
+            let rng = seededRandom(ALPHABET_SEED);
+            
+            // Generate A-Z
+            for (let i = 0; i < 26; i++) {
+                let letter = String.fromCharCode(65 + i); // A-Z
+                alphabetSquiggles[letter] = generateLetterSquiggle(rng);
+            }
+            
+            // Generate space (empty)
+            alphabetSquiggles[' '] = null;
+            
+            // Generate 0-9
+            for (let i = 0; i < 10; i++) {
+                alphabetSquiggles[i.toString()] = generateLetterSquiggle(rng);
+            }
+            
+            // Generate common punctuation
+            let punctuation = ['.', ',', '!', '?', '-', ':', ';', "'", '"'];
+            for (let p of punctuation) {
+                alphabetSquiggles[p] = generateLetterSquiggle(rng);
+            }
+        }
+
+        function generateLetterSquiggle(rng) {
+            // Generate random points within a normalized 0-1 space
+            let points = [];
+            for (let i = 0; i < NUM_POINTS; i++) {
+                points.push({
+                    x: rng(),
+                    y: rng()
+                });
+            }
+            
+            // Apply Chaikin curve algorithm
+            let smoothPoints = chaikinCurve(points, CHAIKIN_ITERATIONS);
+            
+            // Pick a color
+            let colorIndex = floor(rng() * COLOR_PALETTE.length);
+            
+            return {
+                points: smoothPoints,
+                colorIndex: colorIndex
+            };
+        }
+
+        function chaikinCurve(points, iterations) {
+            if (points.length < 2) return points;
+            
+            let result = points.slice();
+            
+            for (let iter = 0; iter < iterations; iter++) {
+                let newPoints = [];
+                
+                for (let i = 0; i < result.length - 1; i++) {
+                    let p1 = result[i];
+                    let p2 = result[i + 1];
+                    
+                    // Calculate Q (1/4 along the line from p1 to p2)
+                    let q = {
+                        x: 0.75 * p1.x + 0.25 * p2.x,
+                        y: 0.75 * p1.y + 0.25 * p2.y
+                    };
+                    
+                    // Calculate R (3/4 along the line from p1 to p2)
+                    let r = {
+                        x: 0.25 * p1.x + 0.75 * p2.x,
+                        y: 0.25 * p1.y + 0.75 * p2.y
+                    };
+                    
+                    newPoints.push(q);
+                    newPoints.push(r);
+                }
+                
+                result = newPoints;
+            }
+            
+            return result;
+        }
+
+        function drawMessage() {
+            background(250, 248, 245);
+            
+            let message = currentMessage.toUpperCase();
+            if (message.length === 0) {
+                // Draw instructions
+                fill(150);
+                noStroke();
+                textAlign(CENTER, CENTER);
+                textSize(24);
+                text('Type a message above to see it in squiggles!', canvasWidth / 2, canvasHeight / 2);
+                return;
+            }
+            
+            // Calculate layout
+            let charsPerRow = floor((canvasWidth - GAP) / (BOX_SIZE + GAP));
+            let x = GAP;
+            let y = GAP;
+            let charCount = 0;
+            
+            for (let char of message) {
+                // Handle newline for wrapping
+                if (charCount >= charsPerRow) {
+                    x = GAP;
+                    y += BOX_SIZE + GAP;
+                    charCount = 0;
+                }
+                
+                // Check if we're out of vertical space
+                if (y + BOX_SIZE > canvasHeight) {
+                    break;
+                }
+                
+                // Draw the squiggle for this character
+                let squiggle = alphabetSquiggles[char];
+                if (squiggle) {
+                    drawSquiggle(squiggle, x, y, BOX_SIZE, BOX_SIZE);
+                } else if (char === ' ') {
+                    // Space is just empty, skip drawing
+                } else {
+                    // Unknown character - draw a placeholder
+                    drawPlaceholder(x, y, BOX_SIZE);
+                }
+                
+                x += BOX_SIZE + GAP;
+                charCount++;
+            }
+        }
+
+        function drawSquiggle(squiggle, x, y, w, h) {
+            // Draw background box (optional)
+            // noFill();
+            // stroke(200);
+            // strokeWeight(0.5);
+            // rect(x, y, w, h);
+            
+            // Draw the squiggle
+            noFill();
+            stroke(COLOR_PALETTE[squiggle.colorIndex]);
+            strokeWeight(2.5);
+            
+            beginShape();
+            for (let p of squiggle.points) {
+                // Scale normalized points to box size
+                let px = x + p.x * w;
+                let py = y + p.y * h;
+                vertex(px, py);
+            }
+            endShape();
+        }
+
+        function drawPlaceholder(x, y, size) {
+            // Draw a simple dot for unknown characters
+            fill(200);
+            noStroke();
+            circle(x + size / 2, y + size / 2, size / 4);
+        }
+
+        function regenerateAlphabet() {
+            ALPHABET_SEED = parseInt(document.getElementById('alphabetSeed').value) || 42;
+            generateAlphabet();
+            drawMessage();
+        }
+
+        // Event listeners
+        document.getElementById('messageInput').addEventListener('input', function(e) {
+            currentMessage = e.target.value;
+            drawMessage();
+        });
+
+        document.getElementById('alphabetSeed').addEventListener('input', function(e) {
+            ALPHABET_SEED = parseInt(e.target.value) || 42;
+        });
+
+        document.getElementById('boxSize').addEventListener('input', function(e) {
+            BOX_SIZE = parseInt(e.target.value);
+            document.getElementById('boxSizeValue').textContent = BOX_SIZE;
+            drawMessage();
+        });
+
+        document.getElementById('gap').addEventListener('input', function(e) {
+            GAP = parseInt(e.target.value);
+            document.getElementById('gapValue').textContent = GAP;
+            drawMessage();
+        });
+
+        document.getElementById('points').addEventListener('input', function(e) {
+            NUM_POINTS = parseInt(e.target.value);
+            document.getElementById('pointsValue').textContent = NUM_POINTS;
+            generateAlphabet();
+            drawMessage();
+        });
+
+        document.getElementById('iterations').addEventListener('input', function(e) {
+            CHAIKIN_ITERATIONS = parseInt(e.target.value);
+            document.getElementById('iterValue').textContent = CHAIKIN_ITERATIONS;
+            generateAlphabet();
+            drawMessage();
+        });
+    </script>
+</body>
+</html>
